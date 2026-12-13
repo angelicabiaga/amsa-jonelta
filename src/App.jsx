@@ -189,6 +189,56 @@ function Shell({
 }) {
   return (
     <div className="shell">
+      <style>{`
+        *, *::before, *::after { box-sizing: border-box; }
+        .shell { width: 100%; min-width: 0; }
+        .shell-header, .shell-main { width: 100%; min-width: 0; }
+        .shell-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .shell-user { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .tabbar { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; }
+        .tab { white-space: nowrap; }
+        .panel, .profile-card { min-width: 0; }
+        .panel-header-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+        .search-input { width: min(100%, 360px); min-width: 0; }
+        .ranking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .table-scroll { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .data-table { min-width: 680px; width: 100%; }
+        .ranking-qualified { background: rgba(38, 166, 91, 0.09); }
+        .ranking-qualified td:first-child { border-left: 3px solid #26965b; }
+        .qualified-label { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: #e5f5eb; color: #176b3a; font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .current-rank-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; margin-bottom: 16px; border: 1px solid var(--border, #e5e7eb); border-radius: 14px; background: var(--surface, #fff); }
+        .current-rank-number { font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.1; font-weight: 800; }
+        .ranking-table { min-width: 0 !important; }
+        .ranking-search-panel { padding: 10px 14px !important; }
+        .ranking-search-panel .panel-title { margin-bottom: 2px; }
+        .ranking-search-panel p { margin-top: 3px; margin-bottom: 0; }
+        .ranking-table th:first-child, .ranking-table td:first-child { width: 92px; }
+        .ranking-clickable { cursor: pointer; transition: background .15s ease; }
+        .ranking-clickable:hover, .ranking-clickable:focus { background: rgba(80, 110, 150, .09); outline: none; }
+        .ranking-detail { padding: 14px 16px; margin: 0 0 8px; border-radius: 10px; background: rgba(80, 110, 150, .07); }
+        .ranking-detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .ranking-detail-label { display: block; margin-bottom: 4px; font-size: 11px; color: var(--muted, #6b7280); }
+        .ranking-detail-value { font-weight: 700; overflow-wrap: anywhere; }
+        @media (max-width: 520px) { .ranking-detail-grid { grid-template-columns: 1fr; gap: 10px; } .current-rank-card { padding: 15px; } }
+        @media (max-width: 760px) {
+          .shell-header { align-items: flex-start; }
+          .shell-title { font-size: clamp(1.35rem, 5vw, 2rem); }
+          .shell-main { padding-left: 12px; padding-right: 12px; }
+          .ranking-grid { grid-template-columns: minmax(0, 1fr); }
+          .tabbar { gap: 6px; }
+          .tab { flex: 1 1 auto; }
+          .profile-card { display: flex; flex-wrap: wrap; gap: 14px; }
+          .profile-total { margin-left: auto; }
+          .panel-header-row { align-items: stretch; }
+          .panel-header-row .search-input { width: 100%; max-width: none; }
+        }
+        @media (max-width: 480px) {
+          .shell-user { width: 100%; justify-content: space-between; }
+          .profile-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+          .tab { font-size: 13px; padding: 9px 10px; }
+          .panel { padding: 14px; }
+        }
+      `}</style>
 
       <header className="shell-header">
 
@@ -307,6 +357,8 @@ function MemberDashboard({ session, onLogout }) {
   );
 
   const [events, setEvents] = useState([]);
+  const [rankings, setRankings] = useState(null);
+  const [rankingFilter, setRankingFilter] = useState('');
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('points');
@@ -324,7 +376,14 @@ function MemberDashboard({ session, onLogout }) {
 
     try {
 
-      const res = await api.getEvents(profile.AmsaStudentId);
+      const [res, rankingRes] = await Promise.all([
+        api.getEvents(profile.AmsaStudentId),
+        api.getRankings(profile.AmsaStudentId)
+      ]);
+
+      if (rankingRes.success) {
+        setRankings(rankingRes);
+      }
 
       if (res.success) {
 
@@ -357,7 +416,7 @@ function MemberDashboard({ session, onLogout }) {
 
     } catch (err) {
 
-      setError('Unable to retrieve your spreadsheet data.');
+      setError('Unable to retrieve your event data.');
 
     } finally {
 
@@ -369,6 +428,24 @@ function MemberDashboard({ session, onLogout }) {
 
   }, [profile.AmsaStudentId]);
 
+
+  const filteredLocalRankings = useMemo(() => {
+    const q = rankingFilter.trim().toLowerCase();
+    const rows = rankings?.local || [];
+    if (!q) return rows;
+    return rows.filter((r) =>
+      String(r.name || '').toLowerCase().includes(q)
+    );
+  }, [rankings, rankingFilter]);
+
+  const filteredInternationalRankings = useMemo(() => {
+    const q = rankingFilter.trim().toLowerCase();
+    const rows = rankings?.international || [];
+    if (!q) return rows;
+    return rows.filter((r) =>
+      String(r.name || '').toLowerCase().includes(q)
+    );
+  }, [rankings, rankingFilter]);
 
   /* ----------------------------------------------------------
      INITIAL LOAD + AUTOMATIC REFRESH
@@ -456,6 +533,13 @@ function MemberDashboard({ session, onLogout }) {
           onClick={() => setTab('events')}
         >
           Events
+        </button>
+
+        <button
+          className={tab === 'rankings' ? 'tab active' : 'tab'}
+          onClick={() => setTab('rankings')}
+        >
+          Rankings
         </button>
 
       </nav>
@@ -604,6 +688,34 @@ function MemberDashboard({ session, onLogout }) {
 
       )}
 
+      {tab === 'rankings' && (
+        <section>
+          {rankings && <CurrentRankCard profile={profile} rankings={rankings} />}
+          <div className="panel ranking-search-panel" style={{ marginBottom: '16px' }}>
+            <div className="panel-header-row">
+              <div>
+                <h2 className="panel-title">AMSA Jonelta Rankings</h2>
+            
+              </div>
+              <input
+                className="search-input"
+                placeholder="Search member name"
+                value={rankingFilter}
+                onChange={(e) => setRankingFilter(e.target.value)}
+              />
+            </div>
+          </div>
+          {rankings ? (
+            <div className="ranking-grid">
+              <RankingTable title="Local ranking" rows={filteredLocalRankings} qualifiedLimit={36} />
+              <RankingTable title="International ranking" rows={filteredInternationalRankings} qualifiedLimit={10} />
+            </div>
+          ) : (
+            <section className="panel"><EmptyState message="Rankings are currently unavailable." /></section>
+          )}
+        </section>
+      )}
+
     </Shell>
   );
 }
@@ -680,7 +792,7 @@ function AdminDashboard({ profile, onLogout }) {
 
     } catch (err) {
 
-      setError(err.message || 'Unable to retrieve spreadsheet data.');
+      setError(err.message || 'Unable to retrieve event data.');
 
     } finally {
 
@@ -755,8 +867,7 @@ function AdminDashboard({ profile, onLogout }) {
     if (!q) return rows;
 
     return rows.filter((r) =>
-      String(r.name || '').toLowerCase().includes(q) ||
-      String(r.AmsaStudentId || '').toLowerCase().includes(q)
+      String(r.name || '').toLowerCase().includes(q)
     );
   }, [rankings, rankingFilter]);
 
@@ -767,8 +878,7 @@ function AdminDashboard({ profile, onLogout }) {
     if (!q) return rows;
 
     return rows.filter((r) =>
-      String(r.name || '').toLowerCase().includes(q) ||
-      String(r.AmsaStudentId || '').toLowerCase().includes(q)
+      String(r.name || '').toLowerCase().includes(q)
     );
   }, [rankings, rankingFilter]);
 
@@ -1052,7 +1162,7 @@ function AdminDashboard({ profile, onLogout }) {
 
           </div>
 
-          
+         
 
 
           <div className="table-scroll">
@@ -1120,12 +1230,12 @@ function AdminDashboard({ profile, onLogout }) {
 
         <section>
 
-          <div className="panel" style={{ marginBottom: '16px' }}>
+          <div className="panel ranking-search-panel" style={{ marginBottom: '16px' }}>
             <div className="panel-header-row">
               <h2 className="panel-title">Search rankings</h2>
               <input
                 className="search-input"
-                placeholder="Search member name or Student ID"
+                placeholder="Search member name"
                 value={rankingFilter}
                 onChange={(e) => setRankingFilter(e.target.value)}
               />
@@ -1136,11 +1246,13 @@ function AdminDashboard({ profile, onLogout }) {
             <RankingTable
               title="Local ranking"
               rows={filteredLocalRankings}
+              qualifiedLimit={36}
             />
 
             <RankingTable
               title="International ranking"
               rows={filteredInternationalRankings}
+              qualifiedLimit={10}
             />
           </div>
 
@@ -1157,93 +1269,107 @@ function AdminDashboard({ profile, onLogout }) {
    RANKING TABLE
 ============================================================ */
 
-function RankingTable({ title, rows }) {
+function CurrentRankCard({ profile, rankings }) {
+  const isInternational = String(profile.status || '').toLowerCase() === 'international';
+  const category = isInternational ? 'International' : 'Local';
+  const rows = isInternational ? (rankings?.international || []) : (rankings?.local || []);
+  const current = rows.find((row) =>
+    String(row.AmsaStudentId || '') === String(profile.AmsaStudentId || '')
+  );
 
   return (
-
-    <div className="panel">
-
-      <h2 className="panel-title">
-        {title}
-      </h2>
-
-      <div className="table-scroll">
-
-        <table className="data-table ranking-table">
-
-          <thead>
-
-            <tr>
-
-              <th>Rank</th>
-
-              <th>Name</th>
-
-              <th>Student ID</th>
-
-              <th>Year level</th>
-
-              <th>Committee</th>
-
-              <th>Points</th>
-
-            </tr>
-
-          </thead>
-
-
-          <tbody>
-
-            {rows.map((r) => (
-
-              <tr key={r.AmsaStudentId}>
-
-                <td>
-                  <RankBadge rank={r.rank} />
-                </td>
-
-                <td className="cell-strong">
-                  {r.name}
-                </td>
-
-                <td className="cell-mono">
-                  {r.AmsaStudentId}
-                </td>
-
-                <td>
-                  {r.yearLevel}
-                </td>
-
-                <td>
-                  <CommitteeTag committee={r.committee} />
-                </td>
-
-                <td className="cell-total">
-                  {r.total}
-                </td>
-
-              </tr>
-
-            ))}
-
-
-            {rows.length === 0 && (
-
-              <tr>
-                <td colSpan={6} className="muted">
-                  No members in this category yet.
-                </td>
-              </tr>
-
-            )}
-
-          </tbody>
-
-        </table>
-
+    <section className="current-rank-card">
+      <div>
+        <div className="muted">Your current rank</div>
+        <div className="current-rank-number">{current ? `#${current.rank}` : '—'}</div>
+        <div className="muted">{category} ranking</div>
       </div>
+      <div className="muted">
+        {current ? `You are ranked ${current.rank}${category === 'Local' ? ' among Local members' : ' among International members'}.` : 'Your ranking is not available yet.'}
+      </div>
+    </section>
+  );
+}
 
+function RankingTable({ title, rows, qualifiedLimit }) {
+  const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    if (selected) {
+      const updated = rows.find((row) => String(row.AmsaStudentId) === String(selected.AmsaStudentId));
+      setSelected(updated || null);
+    }
+  }, [rows]);
+
+  return (
+    <div className="panel">
+      <h2 className="panel-title">{title}</h2>
+      <p className="muted">Select a member to view their details.</p>
+      <div className="table-scroll">
+        <table className="data-table ranking-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Member</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const isQualified = Boolean(qualifiedLimit && r.rank <= qualifiedLimit);
+              const isSelected = selected && String(selected.AmsaStudentId) === String(r.AmsaStudentId);
+              return (
+                <React.Fragment key={r.AmsaStudentId || `${r.name}-${r.rank}`}>
+                  <tr
+                    tabIndex={0}
+                    role="button"
+                    aria-expanded={Boolean(isSelected)}
+                    onClick={() => setSelected(isSelected ? null : r)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setSelected(isSelected ? null : r);
+                      }
+                    }}
+                    className={`ranking-clickable ${isQualified ? 'ranking-qualified' : ''}`}
+                  >
+                    <td>
+                      <RankBadge rank={r.rank} />
+                    </td>
+                    <td className="cell-strong">{r.name}</td>
+                  </tr>
+                  {isSelected && (
+                    <tr>
+                      <td colSpan={2}>
+                        <div className="ranking-detail">
+                          <div className="ranking-detail-grid">
+                            <div>
+                              <span className="ranking-detail-label">Year level</span>
+                              <span className="ranking-detail-value">{r.yearLevel || '—'}</span>
+                            </div>
+                            <div>
+                              <span className="ranking-detail-label">Committee</span>
+                              <span className="ranking-detail-value">{r.committee || '—'}</span>
+                            </div>
+                            <div>
+                              <span className="ranking-detail-label">Total points</span>
+                              <span className="ranking-detail-value">{r.total ?? 0} pts</span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={2} className="muted">No members in this category yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
-
   );
 }
