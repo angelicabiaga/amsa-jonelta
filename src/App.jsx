@@ -1157,12 +1157,14 @@ function AdminDashboard({ profile, onLogout }) {
           <div className="panel-header-row">
 
             <h2 className="panel-title">
-              AMSA Jonelta Events
+            AMSA Jonelta Events
             </h2>
 
           </div>
 
-         
+          <p className="muted">
+            All events are added by the admin. Members can only see events they have participated in.
+          </p>
 
 
           <div className="table-scroll">
