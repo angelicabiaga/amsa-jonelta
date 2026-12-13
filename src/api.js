@@ -9,10 +9,9 @@ function jsonp(action, params = {}) {
       `amsaCallback_${Date.now()}_${++callbackCounter}`;
 
     const url = new URL(API_URL);
+
     url.searchParams.set('action', action);
     url.searchParams.set('callback', callbackName);
-
-    // Prevent cached spreadsheet responses.
     url.searchParams.set('_', Date.now().toString());
 
     Object.entries(params).forEach(([key, value]) => {
@@ -66,9 +65,9 @@ export const api = {
   getEvents: (studentId) =>
     jsonp('events', { AmsaStudentId: studentId }),
 
-  getAdminOverview: () =>
-    jsonp('adminOverview'),
+  getAdminOverview: (studentId) =>
+    jsonp('adminOverview', { AmsaStudentId: studentId }),
 
-  getRankings: () =>
-    jsonp('rankings')
+  getRankings: (studentId) =>
+    jsonp('rankings', { AmsaStudentId: studentId })
 };

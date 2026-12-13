@@ -621,11 +621,16 @@ function AdminDashboard({ profile, onLogout }) {
 
   const [rankings, setRankings] = useState(null);
 
+  const [myBreakdown, setMyBreakdown] = useState([]);
+  const [myTotal, setMyTotal] = useState(0);
+
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState('');
 
   const [filter, setFilter] = useState('');
+
+  const [rankingFilter, setRankingFilter] = useState('');
 
 
   /* ----------------------------------------------------------
@@ -640,9 +645,10 @@ function AdminDashboard({ profile, onLogout }) {
 
     try {
 
-      const [ov, rk] = await Promise.all([
-        api.getAdminOverview(),
-        api.getRankings()
+      const [ov, rk, myEventsRes] = await Promise.all([
+        api.getAdminOverview(profile.AmsaStudentId),
+        api.getRankings(profile.AmsaStudentId),
+        api.getEvents(profile.AmsaStudentId)
       ]);
 
       if (ov.success) {
@@ -655,6 +661,19 @@ function AdminDashboard({ profile, onLogout }) {
         setRankings(rk);
       } else {
         throw new Error(rk.error || 'Unable to load rankings.');
+      }
+
+      if (myEventsRes.success) {
+        const ownBreakdown = (myEventsRes.events || [])
+          .filter((ev) => Number(ev.points) > 0)
+          .map((ev) => ({
+            label: ev.eventName,
+            category: ev.category,
+            points: Number(ev.points)
+          }));
+
+        setMyBreakdown(ownBreakdown);
+        setMyTotal(ownBreakdown.reduce((sum, item) => sum + item.points, 0));
       }
 
       setError('');
@@ -671,7 +690,7 @@ function AdminDashboard({ profile, onLogout }) {
 
     }
 
-  }, []);
+  }, [profile.AmsaStudentId]);
 
 
   /* ----------------------------------------------------------
@@ -725,6 +744,35 @@ function AdminDashboard({ profile, onLogout }) {
   }, [overview, filter]);
 
 
+  /* ----------------------------------------------------------
+     RANKING SEARCH - MEMBER NAME OR STUDENT ID
+  ---------------------------------------------------------- */
+
+  const filteredLocalRankings = useMemo(() => {
+    const q = rankingFilter.trim().toLowerCase();
+    const rows = rankings?.local || [];
+
+    if (!q) return rows;
+
+    return rows.filter((r) =>
+      String(r.name || '').toLowerCase().includes(q) ||
+      String(r.AmsaStudentId || '').toLowerCase().includes(q)
+    );
+  }, [rankings, rankingFilter]);
+
+  const filteredInternationalRankings = useMemo(() => {
+    const q = rankingFilter.trim().toLowerCase();
+    const rows = rankings?.international || [];
+
+    if (!q) return rows;
+
+    return rows.filter((r) =>
+      String(r.name || '').toLowerCase().includes(q) ||
+      String(r.AmsaStudentId || '').toLowerCase().includes(q)
+    );
+  }, [rankings, rankingFilter]);
+
+
   return (
     <Shell
       eyebrow="AMSA-Jonelta Admin view"
@@ -758,6 +806,13 @@ function AdminDashboard({ profile, onLogout }) {
           Rankings
         </button>
 
+        <button
+          className={tab === 'yourPoints' ? 'tab active' : 'tab'}
+          onClick={() => setTab('yourPoints')}
+        >
+          Your Points
+        </button>
+
       </nav>
 
 
@@ -787,6 +842,51 @@ function AdminDashboard({ profile, onLogout }) {
 
         </section>
 
+      )}
+
+
+      {/* =====================================================
+          ADMIN'S OWN POINTS
+      ===================================================== */}
+
+      {!loading && !error && tab === 'yourPoints' && (
+        <>
+          <section className="profile-card">
+            <div>
+              <div className="profile-name">{profile.name}</div>
+              <div className="profile-meta">
+                <span>Admin</span>
+                <span className="dot">•</span>
+                <span>{profile.AmsaStudentId}</span>
+              </div>
+            </div>
+            <div className="profile-total">
+              <div className="profile-total-number">{myTotal}</div>
+              <div className="profile-total-label">total points</div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header-row">
+              <h2 className="panel-title">Your event breakdown</h2>
+            </div>
+
+            <ul className="breakdown-list">
+              {myBreakdown.map((item, index) => (
+                <li key={`${item.label}-${index}`} className="breakdown-row">
+                  <div>
+                    <div className="breakdown-label">{item.label}</div>
+                    <div className="breakdown-category">{item.category}</div>
+                  </div>
+                  <div className="breakdown-points">+{item.points}</div>
+                </li>
+              ))}
+              {myBreakdown.length === 0 && (
+                <EmptyState message="No points have been recorded for your account yet." />
+              )}
+            </ul>
+          </section>
+        </>
       )}
 
 
@@ -1022,17 +1122,31 @@ function AdminDashboard({ profile, onLogout }) {
 
       {!loading && !error && tab === 'rankings' && rankings && (
 
-        <section className="ranking-grid">
+        <section>
 
-          <RankingTable
-            title="Local ranking"
-            rows={rankings.local || []}
-          />
+          <div className="panel" style={{ marginBottom: '16px' }}>
+            <div className="panel-header-row">
+              <h2 className="panel-title">Search rankings</h2>
+              <input
+                className="search-input"
+                placeholder="Search member name or Student ID"
+                value={rankingFilter}
+                onChange={(e) => setRankingFilter(e.target.value)}
+              />
+            </div>
+          </div>
 
-          <RankingTable
-            title="International ranking"
-            rows={rankings.international || []}
-          />
+          <div className="ranking-grid">
+            <RankingTable
+              title="Local ranking"
+              rows={filteredLocalRankings}
+            />
+
+            <RankingTable
+              title="International ranking"
+              rows={filteredInternationalRankings}
+            />
+          </div>
 
         </section>
 
@@ -1069,6 +1183,8 @@ function RankingTable({ title, rows }) {
 
               <th>Name</th>
 
+              <th>Student ID</th>
+
               <th>Year level</th>
 
               <th>Committee</th>
@@ -1094,6 +1210,10 @@ function RankingTable({ title, rows }) {
                   {r.name}
                 </td>
 
+                <td className="cell-mono">
+                  {r.AmsaStudentId}
+                </td>
+
                 <td>
                   {r.yearLevel}
                 </td>
@@ -1114,7 +1234,7 @@ function RankingTable({ title, rows }) {
             {rows.length === 0 && (
 
               <tr>
-                <td colSpan={5} className="muted">
+                <td colSpan={6} className="muted">
                   No members in this category yet.
                 </td>
               </tr>
