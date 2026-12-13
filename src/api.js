@@ -1,39 +1,74 @@
+
 import { API_URL } from './config.js';
 
-async function get(action, params = {}) {
-  const url = new URL(API_URL);
-  url.searchParams.set('action', action);
-  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url.toString());
-  return res.json();
-}
+let callbackCounter = 0;
 
-async function post(action, body = {}) {
-  // Content-Type text/plain avoids a CORS preflight, which Apps Script web apps don't support.
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, ...body }),
+function jsonp(action, params = {}) {
+  return new Promise((resolve, reject) => {
+    const callbackName =
+      `amsaCallback_${Date.now()}_${++callbackCounter}`;
+
+    const url = new URL(API_URL);
+    url.searchParams.set('action', action);
+    url.searchParams.set('callback', callbackName);
+
+    // Prevent cached spreadsheet responses.
+    url.searchParams.set('_', Date.now().toString());
+
+    Object.entries(params).forEach(([key, value]) => {
+      url.searchParams.set(key, String(value));
+    });
+
+    const script = document.createElement('script');
+    script.src = url.toString();
+    script.async = true;
+
+    let timeout;
+
+    const cleanup = () => {
+      delete window[callbackName];
+      script.remove();
+
+      if (timeout) {
+        clearTimeout(timeout);
+      }
+    };
+
+    window[callbackName] = (data) => {
+      cleanup();
+
+      if (!data || data.success !== true) {
+        reject(new Error(data?.error || 'Request failed.'));
+        return;
+      }
+
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('Could not connect to the AMSA server.'));
+    };
+
+    timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error('Request timed out. Please try again.'));
+    }, 15000);
+
+    document.body.appendChild(script);
   });
-  return res.json();
 }
 
 export const api = {
-  // FIX: was sending { studentId }, but the backend's doGet reads
-  // e.parameter.AmsaStudentId (exact case) — the old key was always
-  // arriving as undefined, which is why login always failed with
-  // "Student ID is required." no matter what was typed.
-  login: (amsaStudentId) => get('login', { AmsaStudentId: amsaStudentId }),
+  login: (studentId) =>
+    jsonp('login', { AmsaStudentId: studentId }),
 
-  getEvents: () => get('events'),
-  getAdminOverview: () => get('adminOverview'),
-  getRankings: () => get('rankings'),
+  getEvents: (studentId) =>
+    jsonp('events', { AmsaStudentId: studentId }),
 
-  addEvent: (payload) => post('addEvent', payload),
-  updateEvent: (eventId, payload) => post('updateEvent', { eventId, ...payload }),
-  deleteEvent: (eventId) => post('deleteEvent', { eventId }),
+  getAdminOverview: () =>
+    jsonp('adminOverview'),
 
-  // FIX: same mismatch as login — the backend's registerEvent destructures
-  // body.AmsaStudentId, not body.studentId.
-  registerEvent: (amsaStudentId, eventId) => post('registerEvent', { AmsaStudentId: amsaStudentId, eventId }),
+  getRankings: () =>
+    jsonp('rankings')
 };
