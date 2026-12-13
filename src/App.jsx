@@ -1047,16 +1047,12 @@ function AdminDashboard({ profile, onLogout }) {
           <div className="panel-header-row">
 
             <h2 className="panel-title">
-              Spreadsheet Events
+              AMSA Jonelta Events
             </h2>
 
           </div>
 
-          <p className="muted">
-            All event headers are automatically retrieved from the
-            Members spreadsheet. Add new event columns directly
-            in Google Sheets to display them here.
-          </p>
+          
 
 
           <div className="table-scroll">
